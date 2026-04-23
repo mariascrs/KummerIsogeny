@@ -138,9 +138,8 @@ class KummerLineIsogeny_Velu(KummerLineIsogeny_Generic):
     - When ell is odd, we use Costello-Hisil (https://ia.cr/2017/504)
     - When ell is even, we can use Renes (https://ia.cr/2017/1198) providing
     that the kernel is not (0,0)
-
-    TODO: use isomorphisms to change the model of the curve if (0,0) is a
-    kernel point
+        - If the kernel is (0,0), we apply an isomorphic to mive the kernel point away
+          from (0,0) and then apply the above formula.
     """
 
     def __init__(self, domain, kernel, degree, check=True):
@@ -151,13 +150,22 @@ class KummerLineIsogeny_Velu(KummerLineIsogeny_Generic):
         self._degree = degree
         self._kernel = kernel
         self._domain = domain
+        self._iso = None
 
         # Compute the codomain, we need different formula for even and
         # odd degree
         if self._degree == 2:
-            # We cannot use the point (0 : 0 : 1) as the kernel for
+            # We cannot use the point (0 : 0 : 1) as the kernel for 
             # these formula
-            assert self._kernel.XZ()[0]
+            # In this case, we have to apply an isomorphism to the curve 
+            # to move the kernel point away from (0:0:1)
+            if not self._kernel.XZ()[0]:
+                base_ring = domain.base_ring()
+                A, C = domain.extract_constants()
+                alpha = base_ring((-A + (A**2-4*C**2).sqrt()) / (2*C))
+                beta = base_ring((alpha**2-1).sqrt())
+                beta = base_ring(alpha/beta)
+                self._iso = [alpha, beta]
 
         # Compute the codomain
         self._codomain = self._compute_codomain()
@@ -172,6 +180,21 @@ class KummerLineIsogeny_Velu(KummerLineIsogeny_Generic):
             return self._evaluate_isogeny_even(P)
         return self._evaluate_isogeny(P)
 
+    def _apply_iso(self, P):
+        """
+        Apply the isomorphism that moves isogeny kernel away from (0:0:1) to the point P
+        """
+        assert self._iso, "No isomorphism to apply"
+        
+        alpha, beta = self._iso
+        XP, ZP = P.XZ()
+        
+        XQ = beta*(ZP*alpha-XP)
+        ZQ = alpha*ZP
+
+
+        return XQ, ZQ
+    
     def _precompute_edwards_multiples(self, d):
         """
         These multiples are used in both codomain
@@ -237,7 +260,12 @@ class KummerLineIsogeny_Velu(KummerLineIsogeny_Generic):
         using Renes formula
         """
         # Extract kernel point
-        XK, ZK = self._kernel.XZ()
+        # Check if we need to apply an isomorphism first
+        if self._iso: 
+            XK, ZK = self._apply_iso(self._kernel)
+        else:   
+            XK, ZK = self._kernel.XZ()
+
         assert XK, "XK Cannot be zero"
 
         # C = ZK^2
@@ -296,10 +324,16 @@ class KummerLineIsogeny_Velu(KummerLineIsogeny_Generic):
         Renes (https://ia.cr/2017/1198) formula for
         evaluating an even degree isogeny on the point P
         """
-        XK, ZK = self._kernel.XZ()
-        assert XK, "XK cannot be zero"
+        
+        # Check if we need to apply an isomorphism first
+        if self._iso: 
+            XK, ZK = self._apply_iso(self._kernel)
+            XP, ZP = self._apply_iso(P)
+        else:   
+            XK, ZK = self._kernel.XZ()
+            XP, ZP = P.XZ()
 
-        XP, ZP = P.XZ()
+        assert XK, "XK cannot be zero"
 
         T0 = XK + ZK
         T1 = XK - ZK
@@ -744,7 +778,10 @@ def factored_kummer_isogeny(K, P, order, threshold=1000):
             cofactor //= D
 
             # Use Q as kernel of degree l^e isogeny
-            Q = cofactor * P
+            if cofactor != 1:
+                Q = cofactor * P
+            else: 
+                Q = P
             psi_list = sparse_isogeny_prime_power(Q, l, e, threshold=threshold)
 
             # For the last step, we don't need to put the kernel

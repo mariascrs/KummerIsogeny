@@ -107,10 +107,6 @@ assert xQ.ladder_3_pt(xP, xPQ, 11) == K(P + 11*Q)
 
 The code should feel familiar to those who use the Elliptic Curve isogeny classes.
 
-The main thing to understand is that for these $x$-only formula, we cannot compute a
-degree two isogeny with the point $P = (0, 0)$ as the kernel. Most of the time this
-can just be avoided when constructing the torsion basis, but it's something to be aware of.
-
 ```py
 # Supersingular curve
 p = 163
@@ -118,11 +114,6 @@ F = GF(p^2)
 A = 6
 E = EllipticCurve(F, [0,A,0,1,0])
 P, Q = E.gens()
-
-# We can't use the point (0,0) in E[2] as a kernel
-check = (p+1)//2 * P
-if check[0] == 0:
-    P, Q = Q, P
 
 # Compute an isogeny of degree p+1
 assert P.order() == 164
@@ -150,14 +141,52 @@ iso = EA.isomorphism_to(EB)
 assert iso(imQ)[0] == imxQ.x()
 ```
 
+To test the special case when the kernel is $(0:0:1)$, we can run the following code.
+
+```py
+# Supersingular curve
+p = 163
+F = GF(p^2)
+A = 6
+E = EllipticCurve(F, [0,A,0,1,0])
+
+
+# Compute an isogeny with kernel (0:0:1)
+P = E(0,0)
+assert P.order() == 2
+phi = E.isogeny(P, algorithm="factored")
+EA = phi.codomain()
+
+# Compute the same isogeny using x-only formula
+K = KummerLine(E)
+xP = K(P)
+psi = KummerLineIsogeny(K, xP, 2)
+EB = psi.codomain().curve()
+
+# Isogenies should be the same up to isomorphism
+assert EA.is_isomorphic(EB)
+
+# We can also evaluate points
+Q = E.random_point()
+imQ = phi(Q)
+xQ = K(Q)
+imxQ = psi(xQ)
+
+# Up to isomorphism and an overall sign, the images
+# should be the same!
+iso = EA.isomorphism_to(EB)
+
+# We can check by comparing x-coordinates
+assert iso(imQ)[0] == imxQ.x()
+```
+
+
 ## Future Work
 
 There's a lot that could be improved, but the main things I'm thinking about:
 
 - Implement isomorphisms between Kummer Lines, this is simply a case of writing explicit
   isomorphisms between Montgomery curves
-- If we have these isomorphisms, we can avoid avoiding the point $(0,0)$ in the kernel by
-  mapping to some other isomorphic Kummer Line
 - Improve the performance of the `velusqrt` formula. They seem to be underperforming by a factor
   of 5-10x!!
 - Implement the ability to compose two isogenies $\phi \circ \psi$ by `phi * psi`.
