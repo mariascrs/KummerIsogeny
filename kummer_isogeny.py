@@ -150,22 +150,9 @@ class KummerLineIsogeny_Velu(KummerLineIsogeny_Generic):
         self._degree = degree
         self._kernel = kernel
         self._domain = domain
-        self._iso = None
 
-        # Compute the codomain, we need different formula for even and
-        # odd degree
-        if self._degree == 2:
-            # We cannot use the point (0 : 0 : 1) as the kernel for 
-            # these formula
-            # In this case, we have to apply an isomorphism to the curve 
-            # to move the kernel point away from (0:0:1)
-            if not self._kernel.XZ()[0]:
-                base_ring = domain.base_ring()
-                A, C = domain.extract_constants()
-                alpha = base_ring((-A + (A**2-4*C**2).sqrt()) / (2*C))
-                beta = base_ring((alpha**2-1).sqrt())
-                beta = base_ring(alpha/beta)
-                self._iso = [alpha, beta]
+        # If kernel is (0:0:1) then we store constants needed for point evaluation 
+        self._singular_constants = None
 
         # Compute the codomain
         self._codomain = self._compute_codomain()
@@ -179,21 +166,6 @@ class KummerLineIsogeny_Velu(KummerLineIsogeny_Generic):
         if self._degree == 2:
             return self._evaluate_isogeny_even(P)
         return self._evaluate_isogeny(P)
-
-    def _apply_iso(self, P):
-        """
-        Apply the isomorphism that moves isogeny kernel away from (0:0:1) to the point P
-        """
-        assert self._iso, "No isomorphism to apply"
-        
-        alpha, beta = self._iso
-        XP, ZP = P.XZ()
-        
-        XQ = beta*(ZP*alpha-XP)
-        ZQ = alpha*ZP
-
-
-        return XQ, ZQ
     
     def _precompute_edwards_multiples(self, d):
         """
@@ -254,18 +226,35 @@ class KummerLineIsogeny_Velu(KummerLineIsogeny_Generic):
 
         return A, C
 
+    def _compute_codomain_constants_singular(self):
+
+        # Extract Montgomery constants
+        A, C = self._domain.extract_constants()
+
+        T0 = A / C
+        T1 = T0 * T0 
+        T1 = T1 - 4 
+        T1 = T1.sqrt()
+
+        A_new = T0 + T0
+        C_new = T1
+
+        return A_new, C_new
+
+
     def _compute_codomain_constants_even(self):
         """
         When ell is even, we compute the codomain constants
         using Renes formula
         """
-        # Extract kernel point
-        # Check if we need to apply an isomorphism first
-        if self._iso: 
-            XK, ZK = self._apply_iso(self._kernel)
-        else:   
-            XK, ZK = self._kernel.XZ()
 
+        # Extract kernel point
+        XK, ZK = self._kernel.XZ()
+
+        # Check if we're in the special case where the kernel is (0:0:1)
+        if XK == 0: 
+            return self._compute_codomain_constants_singular()
+        
         assert XK, "XK Cannot be zero"
 
         # C = ZK^2
@@ -319,20 +308,37 @@ class KummerLineIsogeny_Velu(KummerLineIsogeny_Generic):
 
         return self._codomain((X_new, Z_new))
 
+    def _evaluate_isogeny_singular(self, XP, ZP):
+       
+        A, C = self._codomain.extract_constants()
+
+        c0 = A/2
+        c1 = -C
+
+        T0 = XP * ZP 
+        T1 = c0 * ZP
+        T1 = T1 + XP 
+        T1 = T1 * XP
+
+        X_new = ZP * ZP 
+        X_new = X_new + T1 
+        Z_new = T0 * c1
+        return self._codomain((X_new, Z_new))
+
+
     def _evaluate_isogeny_even(self, P):
         """
         Renes (https://ia.cr/2017/1198) formula for
         evaluating an even degree isogeny on the point P
         """
         
-        # Check if we need to apply an isomorphism first
-        if self._iso: 
-            XK, ZK = self._apply_iso(self._kernel)
-            XP, ZP = self._apply_iso(P)
-        else:   
-            XK, ZK = self._kernel.XZ()
-            XP, ZP = P.XZ()
-
+        XK, ZK = self._kernel.XZ()
+        XP, ZP = P.XZ()
+        
+        # Check if we're in the special case where the kernel is (0:0:1)
+        if XK == 0: 
+            return self._evaluate_isogeny_singular(XP, ZP)
+            
         assert XK, "XK cannot be zero"
 
         T0 = XK + ZK

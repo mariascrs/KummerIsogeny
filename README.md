@@ -27,7 +27,9 @@ The `KummerLineIsogeny` classes implement:
 - [A simple and compact algorithm for SIDH with arbitrary degree isogenies](https://ia.cr/2017/1198)
   by Craig Costello and Huseyin Hisil for the small, odd $\ell$ degree isogenies
 - [Computing Isogenies between Montgomery Curves Using the Action of (0, 0)](https://ia.cr/2017/1198)
-  by Joost Renes for the $2$-isogenies 
+  by Joost Renes for the $2$-isogenies with kernel generator $P \neq (0:0:1)$.
+- [SQIsign specification v2.0.1](https://sqisign.org/spec/sqisign-20250707.pdf)
+  for $2$-isogenies with kernel generator $P = (0:0:1)$ (i.e., 'singular' isogenies).
 - A trick from [A faster way to the CSIDH](https://ia.cr/2018/782) by Michael Meyer and Steffen Reith 
   for faster codomain computations using twisted Edwards curves
 - [Faster computation of isogenies of large prime degree](ttps://velusqrt.isogeny.org/) the VeluSqrt formula 
